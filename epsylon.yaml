@@ -12,7 +12,10 @@ database:
     hints:
       envVarNames: []
 environment:
-  variables: []
+  variables:
+    - name: EPSYLON_CHECK
+      required: true
+      secret: false
 compliance:
   hosting:
     region: null

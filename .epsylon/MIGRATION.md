@@ -23,7 +23,11 @@ None.
 
 ## Environment variables
 
-No environment variable names were detected.
+Set these names in Coolify or in the shell before `docker compose up`. This file does not contain values.
+
+| Name | Required | Secret |
+| --- | --- | --- |
+| EPSYLON_CHECK | yes | no |
 
 ## Cron jobs
 
@@ -53,5 +57,5 @@ No redirects or headers were copied from `vercel.json`.
 From the repository root, with secret values in the environment and not in the generated files:
 
 ```bash
-docker compose -f .epsylon/docker-compose.yml up --build
+docker compose --project-directory . -f .epsylon/docker-compose.yml up --build
 ```

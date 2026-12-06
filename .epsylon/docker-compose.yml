@@ -6,4 +6,6 @@ services:
       dockerfile: .epsylon/Dockerfile
     expose:
       - "3000"
+    environment:
+      EPSYLON_CHECK: ${EPSYLON_CHECK}
     restart: unless-stopped
