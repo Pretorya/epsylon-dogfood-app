@@ -28,6 +28,9 @@ Set these names in Coolify or in the shell before `docker compose up`. This file
 | Name | Required | Secret |
 | --- | --- | --- |
 | EPSYLON_CHECK | yes | no |
+| NEXT_PUBLIC_EPSYLON_BUILD | yes | no |
+
+Read at build time: `NEXT_PUBLIC_EPSYLON_BUILD`. Next.js inlines `NEXT_PUBLIC_*` values during `next build`, so Compose passes them as build arguments. Set them before the build; changing one needs a new deployment, not only a restart.
 
 ## Cron jobs
 

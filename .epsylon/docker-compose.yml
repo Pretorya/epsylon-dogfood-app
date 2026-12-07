@@ -4,8 +4,11 @@ services:
     build:
       context: .
       dockerfile: .epsylon/Dockerfile
+      args:
+        NEXT_PUBLIC_EPSYLON_BUILD: ${NEXT_PUBLIC_EPSYLON_BUILD}
     expose:
       - "3000"
     environment:
       EPSYLON_CHECK: ${EPSYLON_CHECK}
+      NEXT_PUBLIC_EPSYLON_BUILD: ${NEXT_PUBLIC_EPSYLON_BUILD}
     restart: unless-stopped

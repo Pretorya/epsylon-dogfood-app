@@ -16,6 +16,9 @@ environment:
     - name: EPSYLON_CHECK
       required: true
       secret: false
+    - name: NEXT_PUBLIC_EPSYLON_BUILD
+      required: true
+      secret: false
 compliance:
   hosting:
     region: null
@@ -38,4 +41,4 @@ target:
   coolify:
     apiUrl: null
     teamSlug: null
-    applicationUuid: ndrsba3nwxlorqdryd1vqu10
+    applicationUuid: svg06wty5jjopcsdtjactbcn
