@@ -1,0 +1,32 @@
+{
+  "redirects": [
+    {
+      "source": "/epsylon-old",
+      "destination": "/epsylon-check",
+      "permanent": false
+    }
+  ],
+  "headers": [
+    {
+      "source": "/epsylon-check",
+      "headers": [
+        {
+          "key": "x-epsylon-dogfood",
+          "value": "0.3"
+        }
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/epsylon-alias",
+      "destination": "/epsylon-check"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/epsylon-cron",
+      "schedule": "0 5 1 1 *"
+    }
+  ]
+}
