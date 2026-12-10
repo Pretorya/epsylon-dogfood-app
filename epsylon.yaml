@@ -23,7 +23,13 @@ environment:
     - name: EPSYLON_CHECK
       required: true
       secret: false
+    - name: KV_URL
+      required: false
+      secret: true
     - name: NEXT_PUBLIC_EPSYLON_BUILD
+      required: true
+      secret: false
+    - name: REDIS_URL
       required: true
       secret: false
 compliance:
@@ -60,4 +66,4 @@ target:
   coolify:
     apiUrl: null
     teamSlug: null
-    applicationUuid: null
+    applicationUuid: sjytzcrf42hqkh65uk7k5sde
