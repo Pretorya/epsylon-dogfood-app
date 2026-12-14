@@ -53,6 +53,8 @@ environment:
 compliance:
   hosting:
     region: FI
+  backup:
+    destinationRegion: fr-par
   objectStorage:
     region: fr-par
 vercel:
@@ -88,3 +90,7 @@ target:
     teamSlug: null
     applicationUuid: sjytzcrf42hqkh65uk7k5sde
     databaseUuid: ol30kiiqbs6vm0jv1lytmbmf
+    backup:
+      storage: epsylon-dogfood-backups
+      schedule: 0 3 * * *
+      retentionDays: 7
