@@ -32,9 +32,29 @@ environment:
     - name: REDIS_URL
       required: true
       secret: false
+    - name: S3_ACCESS_KEY_ID
+      required: false
+      secret: true
+    - name: S3_BUCKET
+      required: false
+      secret: false
+    - name: S3_ENDPOINT
+      required: false
+      secret: false
+    - name: S3_PUBLIC_URL
+      required: false
+      secret: false
+    - name: S3_REGION
+      required: false
+      secret: false
+    - name: S3_SECRET_ACCESS_KEY
+      required: false
+      secret: true
 compliance:
   hosting:
-    region: null
+    region: FI
+  objectStorage:
+    region: fr-par
 vercel:
   projectDetected: true
   crons:
