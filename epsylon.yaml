@@ -85,12 +85,6 @@ vercel:
       - source: /epsylon-alias
         destination: /epsylon-check
 target:
-  coolify:
+  dokploy:
     apiUrl: null
-    teamSlug: null
-    applicationUuid: sjytzcrf42hqkh65uk7k5sde
-    databaseUuid: ol30kiiqbs6vm0jv1lytmbmf
-    backup:
-      storage: epsylon-dogfood-backups
-      schedule: 0 3 * * *
-      retentionDays: 7
+    composeId: null

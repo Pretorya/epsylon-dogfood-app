@@ -23,7 +23,7 @@ None.
 
 ## Environment variables
 
-Set these names in Coolify or in the shell before `docker compose up`. This file does not contain values.
+Set these names in Dokploy or in the shell before `docker compose up`. This file does not contain values.
 
 | Name | Required | Secret |
 | --- | --- | --- |
@@ -44,16 +44,20 @@ Set these names in Coolify or in the shell before `docker compose up`. This file
 
 Read at build time: `NEXT_PUBLIC_EPSYLON_BUILD`. Next.js inlines `NEXT_PUBLIC_*` values during `next build`, so Compose passes them as build arguments. Set them before the build; changing one needs a new deployment, not only a restart.
 
-On Coolify, `epsylon deploy` creates the Postgres database and sets `DATABASE_URL` (and the other connection names it detected) on the application: do not set them yourself. For a local run, see "Local run".
+On Dokploy, `epsylon deploy` creates the Postgres database and sets `DATABASE_URL` (and the other connection names it detected) on the application: do not set them yourself. For a local run, see "Local run".
+
+Dokploy writes these values to `.epsylon/.env` in its clone before the build. Add `.epsylon/.env` to the project's `.dockerignore`, so that `COPY . .` leaves it out of the build layers; the final image does not contain it.
+
+`deploy` refuses a value that contains `${`: Docker Compose would replace it.
 
 ## Copy the data
 
-Source: the database in `DATABASE_URL`. The target is the standalone Coolify Postgres that `epsylon deploy` creates (`epsylon-dogfood-app-postgres`, Postgres 16, user `epsylon`, database `epsylon`), which is not published outside the Coolify server. Epsylon does not copy data; run these steps yourself.
+Source: the database in `DATABASE_URL`. The target is the standalone Dokploy Postgres that `epsylon deploy` creates (`epsylon-dogfood-app-postgres`, Postgres 16, user `epsylon`, database `epsylon`), which is not published outside the Dokploy server. Epsylon does not copy data; run these steps yourself.
 
 ### Before the copy
 
 - **Freeze writes.** Put the app in maintenance or read-only mode on Vercel, or rows written after the dump are lost.
-- **Versions.** `pg_dump` must be at least the source server's version, and `pg_restore` refuses a dump from a newer major than 16. Check the source with `psql "$SOURCE_DATABASE_URL" -c 'SHOW server_version'`; if it is newer than 16, change the image of the Coolify database to that major (database, Configuration) before the import.
+- **Versions.** `pg_dump` must be at least the source server's version, and `pg_restore` refuses a dump from a newer major than 16. Check the source with `psql "$SOURCE_DATABASE_URL" -c 'SHOW server_version'`; if it is newer than 16, change the image of the Dokploy database to that major (database, Advanced) before the import.
 - **Extensions.** List them with `psql "$SOURCE_DATABASE_URL" -c 'SELECT extname FROM pg_extension'`. `postgres:16-alpine` has the contrib extensions, not `pgvector` or `postgis`: use an image that ships them.
 - **Direct connection.** Use the non-pooled URL: `pg_dump` does not work through a transaction pooler (Neon `-pooler` hosts, Supabase port `6543`).
 
@@ -66,21 +70,19 @@ read -rsp 'Source database URL (direct connection): ' SOURCE_DATABASE_URL && ech
 pg_dump --format=custom --no-owner --no-privileges --dbname="$SOURCE_DATABASE_URL" --file=epsylon.dump
 ```
 
-### 2. Import into the Coolify database
+### 2. Import into the Dokploy database
 
-Deploy once first: `epsylon deploy` creates the database and saves `target.coolify.databaseUuid`. Then either:
-
-- in Coolify, open the database `epsylon-dogfood-app-postgres`, then Import backup, and upload `epsylon.dump` (large files upload in chunks there); or
-- through the API, with `COOLIFY_URL` and a `COOLIFY_TOKEN` that has the deploy ability:
+Deploy once first: `epsylon deploy` creates the database and saves `target.dokploy.postgresId`. Dokploy has no import through its API, so this step needs SSH access to its server. The dump goes through the connection and is not stored there:
 
 ```bash
-DB_UUID=ol30kiiqbs6vm0jv1lytmbmf
-UPLOAD_ID=$(node -e 'console.log(crypto.randomUUID())')
-curl -fsS -H "Authorization: Bearer $COOLIFY_TOKEN" -F "upload_id=$UPLOAD_ID" -F "file=@epsylon.dump" "$COOLIFY_URL/api/v1/databases/$DB_UUID/imports/uploads"
-curl -fsS -H "Authorization: Bearer $COOLIFY_TOKEN" -H "Content-Type: application/json" -d "{\"source\":\"upload\",\"upload_id\":\"$UPLOAD_ID\",\"replace_existing\":true}" "$COOLIFY_URL/api/v1/databases/$DB_UUID/imports"
+# Internal Host, on the page of the database in Dokploy (Internal Credentials).
+DB_HOST=<internal host>
+# The machine Dokploy runs on.
+SERVER=root@<server>
+ssh "$SERVER" "docker exec -i \$(docker ps -q -f name=$DB_HOST) pg_restore -U epsylon -d epsylon --clean --if-exists --no-owner --no-privileges" < epsylon.dump
 ```
 
-The second call answers with a `status_url`; `GET` it until `status` is `finished` with `exit_code` 0.
+`pg_restore` prints nothing when it succeeds. It replaces the tables that are already there.
 
 ### 3. Check the row counts
 
@@ -91,51 +93,53 @@ COUNT_ROWS="SELECT table_schema || '.' || table_name || ' ' || (xpath('/row/c/te
 psql "$SOURCE_DATABASE_URL" -At -c "$COUNT_ROWS" > source-counts.txt
 ```
 
-Against the target, in the Terminal of the database in Coolify (container `ol30kiiqbs6vm0jv1lytmbmf`):
+Against the target, with `DB_HOST` and `SERVER` from step 2:
 
 ```bash
-psql -U epsylon -d epsylon -At -c "SELECT table_schema || '.' || table_name || ' ' || (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM %I.%I', table_schema, table_name), false, true, '')))[1]::text FROM information_schema.tables WHERE table_type = 'BASE TABLE' AND table_schema NOT IN ('pg_catalog', 'information_schema') ORDER BY 1"
+printf '%s' "$COUNT_ROWS" | ssh "$SERVER" "docker exec -i \$(docker ps -q -f name=$DB_HOST) psql -U epsylon -d epsylon -At" > target-counts.txt
+diff source-counts.txt target-counts.txt
 ```
 
-Paste the output into `target-counts.txt` and compare: `diff source-counts.txt target-counts.txt` prints nothing when every table matches.
+`diff` prints nothing when every table matches.
 
 Delete your local `epsylon.dump` once the counts match: it holds all the data.
 
 ## Restore a backup
 
-No backup is configured. Add a `target.coolify.backup` block to `epsylon.yaml` and `epsylon deploy` keeps a Coolify backup schedule that dumps the database to an S3 storage in the EU:
+No backup is configured. Add a `target.dokploy.backup` block to `epsylon.yaml` and `epsylon deploy` keeps a Dokploy backup schedule that dumps the database to an S3 destination in the EU:
 
 ```yaml
 target:
-  coolify:
+  dokploy:
     backup:
-      storage: <name or uuid of a Coolify S3 storage>
+      destinationId: "<id of a Dokploy S3 destination>"
       schedule: "0 3 * * *"
-      retentionDays: 30
+      keepLast: 30
 compliance:
   backup:
     destinationRegion: FR
 ```
 
-Create the storage in Coolify first (Storages): Epsylon never sees its keys. The schedule runs in the Coolify server's time zone.
+Create the destination in Dokploy first (S3 Destinations); [docs/deploy-dokploy.md](https://github.com/Pretorya/Epsylon/blob/main/docs/deploy-dokploy.md#backups) says how to find its id. Epsylon never sees its keys.
 
-To restore, pick a dump: `epsylon status --json` gives the newest in `data.backup.lastRun.key`, and Coolify lists the others under the database's backups. Restoring replaces the current data. Then either:
+Restoring replaces the current data. Either:
 
-- in Coolify, open the database, then Import backup, choose S3, the storage and the file; or
-- through the API, with `COOLIFY_URL` and a `COOLIFY_TOKEN` that has the deploy ability:
+- in Dokploy, open the database, then Backups, then Restore Backup, and choose the destination and the file; or
+- by hand, with the dump downloaded from the bucket (`epsylon/<internal host>/…sql.gz`) and SSH access to the server:
 
 ```bash
-DB_UUID=ol30kiiqbs6vm0jv1lytmbmf
-STORAGE_UUID=<uuid of the S3 storage>
-DUMP_PATH=<data.backup.lastRun.key>
-curl -fsS -H "Authorization: Bearer $COOLIFY_TOKEN" -H "Content-Type: application/json" -d "{\"source\":\"s3\",\"s3_storage_uuid\":\"$STORAGE_UUID\",\"path\":\"$DUMP_PATH\",\"replace_existing\":true}" "$COOLIFY_URL/api/v1/databases/$DB_UUID/imports"
+# Internal Host, on the page of the database in Dokploy (Internal Credentials).
+DB_HOST=<internal host>
+# The machine Dokploy runs on.
+SERVER=root@<server>
+gunzip -c <dump>.sql.gz | ssh "$SERVER" "docker exec -i \$(docker ps -q -f name=$DB_HOST) pg_restore -U epsylon -d epsylon --clean --if-exists --no-owner --no-privileges"
 ```
 
-The call answers with a `status_url`; `GET` it until `status` is `finished` with `exit_code` 0.
+The file is a gzipped `pg_dump` archive in spite of its name: `psql` cannot read it.
 
 ## Cron jobs
 
-`epsylon deploy` keeps one Coolify scheduled task per cron, named `epsylon cron <path>`. Each run calls `GET <path>` inside the `app` container with `Authorization: Bearer $CRON_SECRET`, as Vercel does. Coolify evaluates the schedule in the server's time zone; Vercel uses UTC, and `deploy` warns when they differ.
+`epsylon deploy` keeps one Dokploy scheduled task per cron, named `epsylon cron <path>`. Each run calls `GET <path>` inside the `app` container with `Authorization: Bearer $CRON_SECRET`, as Vercel does. The schedules run in UTC, as on Vercel.
 
 | Path | Schedule |
 | --- | --- |
@@ -177,27 +181,27 @@ Merge by hand if `next.config` already defines one of them. A CommonJS `next.con
 
 ## Cutover
 
-Epsylon does not change DNS. Follow these steps in order; [docs/deploy.md](https://github.com/Pretorya/Epsylon/blob/main/docs/deploy.md) explains each command.
+Epsylon does not change DNS. Follow these steps in order; [docs/deploy-dokploy.md](https://github.com/Pretorya/Epsylon/blob/main/docs/deploy-dokploy.md) explains each command.
 
 1. **Lower the DNS TTL a day ahead.** Set the TTL of the production records to 300 seconds at your DNS provider, and wait for the old TTL to pass, so the switch spreads in minutes and can be undone quickly.
-2. **Test on the Coolify hostname.** Deploy with `COOLIFY_DOMAIN` set to a test hostname on the server (for example `app.<server ip with dashes>.sslip.io`), then check it: `epsylon deploy --wait` and `epsylon status --probe`. Click through the app there before going further. `deploy` also creates the cron tasks, which start running at once beside the Vercel crons: pause them in Coolify (the application's Scheduled Tasks) if a job sends mail or calls other services. `deploy` never re-enables a paused task.
+2. **Test on a hostname of the server.** Deploy with `DOKPLOY_DOMAIN` set to a test hostname on the server (for example `app.<server ip with dashes>.sslip.io`), then check it: `epsylon deploy --wait` and `epsylon status --probe`. Click through the app there before going further. `deploy` also creates the cron tasks, which start running at once beside the Vercel crons: pause them in Dokploy (the application's Scheduled Tasks) if a job sends mail or calls other services. `deploy` never re-enables a paused task.
 3. **Check the routing.** `next.config` must import `.epsylon/vercel-routing.mjs` (see "Routing"); try a redirect and a rewrite on the test hostname.
 4. **Freeze writes and copy the data.** Put the Vercel app in maintenance or read-only mode, then follow "Copy the data" and check that the row counts match.
-5. **Attach the production domain in Coolify.** Run `epsylon deploy` again with `COOLIFY_DOMAIN` set to the production hostname. Leave out `--wait` this time: the hostname cannot answer from Coolify, and Coolify cannot get its certificate, until DNS points at the server. The test hostname is replaced by this one.
-6. **Switch DNS.** At your DNS provider, point the production hostname at the Coolify server: an `A` record to the server's IPv4 (and `AAAA` to its IPv6, if it has one). Remove the Vercel records: a `CNAME` to `cname.vercel-dns.com`, an `A` to Vercel's address, and any `AAAA` left behind.
-7. **Verify.** Run `epsylon status --probe <production hostname>` until it says `ready`: every address is the server's and HTTPS answers with a trusted certificate. It exits 1 with the reasons while it is not.
-8. **Move the crons.** Remove `crons` from the Vercel project (or delete it), and resume the Coolify tasks you paused (see "Cron jobs"), so each job runs once, on Coolify.
-9. **Keep Vercel up for a while.** Leave the Vercel deployment running until the old TTL has passed twice, since some resolvers still send traffic there. Writes that reach it after the copy are not on Coolify: keep it read-only. Then remove the domain from the Vercel project and shut it down.
+5. **Attach the production domain in Dokploy.** Run `epsylon deploy` again with `DOKPLOY_DOMAIN` set to the production hostname. Leave out `--wait` this time: the hostname cannot answer from Dokploy, and Dokploy cannot get its certificate, until DNS points at the server. The test hostname stays attached: remove it in Dokploy (the application's Domains) once you no longer use it, then deploy again.
+6. **Switch DNS.** At your DNS provider, point the production hostname at the Dokploy server: an `A` record to the server's IPv4 (and `AAAA` to its IPv6, if it has one). Remove the Vercel records: a `CNAME` to `cname.vercel-dns.com`, an `A` to Vercel's address, and any `AAAA` left behind.
+7. **Verify.** Run `epsylon status --probe <production hostname>` until it says `ready`: every address is the server's and HTTPS answers with a trusted certificate. It exits 1 with the reasons while it is not. If DNS is right but the certificate stays untrusted, reload Traefik in Dokploy (Web Server, Traefik, Reload) so that it asks for the certificate again.
+8. **Move the crons.** Remove `crons` from the Vercel project (or delete it), and resume the Dokploy tasks you paused (see "Cron jobs"), so each job runs once, on Dokploy.
+9. **Keep Vercel up for a while.** Leave the Vercel deployment running until the old TTL has passed twice, since some resolvers still send traffic there. Writes that reach it after the copy are not on Dokploy: keep it read-only. Then remove the domain from the Vercel project and shut it down.
 10. **Raise the TTL again.** Once the move is settled, set the TTL back to its usual value.
 
-To roll back, point DNS at Vercel again and lift the freeze there. Data written on Coolify since the switch is not on Vercel: copy it back the same way, from the Coolify database to the old one.
+To roll back, point DNS at Vercel again and lift the freeze there. Data written on Dokploy since the switch is not on Vercel: copy it back the same way, from the Dokploy database to the old one.
 
 ## Local run
 
-From the repository root, with secret values in the environment and not in the generated files. `.epsylon/docker-compose.local.yml` adds the Postgres service that Coolify runs as a standalone database:
+From the repository root, with secret values in the environment and not in the generated files. `.epsylon/docker-compose.local.yml` adds the Postgres service that Dokploy runs as a standalone database:
 
 ```bash
 read -rsp 'Local Postgres password: ' POSTGRES_PASSWORD && echo && export POSTGRES_PASSWORD
 printf -v DATABASE_URL 'postgres://epsylon%s@postgres:5432/epsylon' ":$POSTGRES_PASSWORD" && export DATABASE_URL
-docker compose --project-directory . -f .epsylon/docker-compose.yml -f .epsylon/docker-compose.local.yml up --build
+docker compose -f .epsylon/docker-compose.yml -f .epsylon/docker-compose.local.yml up --build
 ```
