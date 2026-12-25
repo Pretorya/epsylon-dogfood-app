@@ -8,11 +8,15 @@ stack:
   packageManager: npm
 database:
   postgres:
-    detected: false
+    detected: true
     hints:
-      envVarNames: []
+      envVarNames:
+        - DATABASE_URL
 environment:
-  variables: []
+  variables:
+    - name: DATABASE_URL
+      required: false
+      secret: true
 compliance:
   hosting:
     region: null
