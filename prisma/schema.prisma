@@ -9,4 +9,5 @@ datasource db {
 
 model Example {
   id Int @id
+  revision Int @default(2)
 }
