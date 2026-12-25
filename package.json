@@ -1,11 +1,12 @@
 {
-  "name": "epsylon192-compat",
+  "name": "epsylon192-prisma",
   "private": true,
   "engines": {
     "npm": "10.9.2"
   },
   "scripts": {
-    "build": "prisma generate && next build"
+    "postinstall": "prisma generate",
+    "build": "next build"
   },
   "dependencies": {
     "@prisma/client": "6.12.0",

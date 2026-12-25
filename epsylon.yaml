@@ -1,12 +1,16 @@
 schemaVersion: 1
 project:
-  name: epsylon192-compat
+  name: epsylon192-prisma
   root: .
 stack:
   framework: nextjs
   nextVersion: 16.5.3
   packageManager: npm
+  packageManagerVersion: 10.9.2
+  installFiles:
+    - prisma/schema.prisma
 database:
+  migrations: prisma
   postgres:
     detected: true
     hints:
@@ -15,6 +19,10 @@ database:
 environment:
   variables:
     - name: DATABASE_URL
+      required: true
+      secret: true
+    - name: E2E_BUILD_TOKEN
+      build: true
       required: false
       secret: true
 compliance:
