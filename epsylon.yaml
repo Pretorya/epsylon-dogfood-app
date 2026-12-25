@@ -1,0 +1,38 @@
+schemaVersion: 1
+project:
+  name: epsylon192-compat
+  root: .
+stack:
+  framework: nextjs
+  nextVersion: 16.5.3
+  packageManager: npm
+database:
+  postgres:
+    detected: false
+    hints:
+      envVarNames: []
+environment:
+  variables: []
+compliance:
+  hosting:
+    region: null
+vercel:
+  projectDetected: false
+  crons: []
+  edge:
+    edgeRoutes: []
+    middleware: false
+  images:
+    usesNextImage: false
+  cache:
+    isrSignals: []
+    unstableCache: false
+  vendorServices: []
+  routing:
+    redirects: []
+    headers: []
+    rewrites: []
+target:
+  dokploy:
+    apiUrl: null
+    composeId: null
