@@ -15,6 +15,7 @@ services:
     expose:
       - "3000"
     environment:
+      CRON_SECRET: ${CRON_SECRET}
       DATABASE_URL: ${DATABASE_URL}
       E2E_BUILD_TOKEN:
     restart: unless-stopped

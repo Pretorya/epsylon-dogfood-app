@@ -1,6 +1,6 @@
 schemaVersion: 1
 project:
-  name: epsylon192-prisma
+  name: epsylon216-jobs
   root: .
 stack:
   framework: nextjs
@@ -18,19 +18,24 @@ database:
         - DATABASE_URL
 environment:
   variables:
+    - name: CRON_SECRET
+      required: true
+      secret: true
     - name: DATABASE_URL
       required: true
       secret: true
     - name: E2E_BUILD_TOKEN
-      build: true
       required: false
+      build: true
       secret: true
 compliance:
   hosting:
     region: null
 vercel:
-  projectDetected: false
-  crons: []
+  projectDetected: true
+  crons:
+    - path: /api/tick
+      schedule: "*/5 * * * *"
   edge:
     edgeRoutes: []
     middleware: false
